@@ -7,10 +7,11 @@ I just needed this to reflash a working bootloader on Beken based A9 cameras, is
 ## Connections
 ```
 Arduino     <------>     BK72XX
-13 (SCK )   <------>     CLK/TCLK
-12 (MISO)   <------>     SO/MISO
-11 (MOSI)   <------>     SI/MOSI
+13 (SCK )   <------>     CLK/TCLK/TCK
+12 (MISO)   <------>     SO/MISO/TDO
+11 (MOSI)   <------>     SI/MOSI/TDI
 10 (CS  )   <------>     CS/TMS
+ 9 (RST)    <------>     CEN
 ```
 Naming could change depending on PCB silkscreen
 

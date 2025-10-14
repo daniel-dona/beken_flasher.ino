@@ -1,7 +1,7 @@
 #include <SPI.h>
 #include <avr/wdt.h>
 
-//XTX chip
+//XTX chip and EON chip, JEDEC standard
 
 #define SPI_CHIP_ERASE_CMD      0xc7
 #define SPI_WRITE_ENABLE_CMD    0x06
@@ -9,9 +9,7 @@
 
 #define SPI_READ_PAGE_CMD       0x03
 #define SPI_WRITE_PAGE_CMD      0x02
-#define SPI_ERASE_PAGE_CMD      0x20
-
-#define SPI_SECUR_SECTOR_ERASE  0x44
+#define SPI_ERASE_SECTOR_CMD    0x20
 
 #define SPI_ID_READ_CMD         0x9F
 #define SPI_MAN_READ_CMD        0x90
@@ -21,8 +19,16 @@
 
 #define SPI_STATU_WR_WRITE_CMD  0x01
 
+// Only on XTX chip
 
-const uint8_t CHIP_ID[] = {0x00, 0x0B, 0x40, 0x15}; 
+#define SPI_SECUR_SECTOR_ERASE  0x44
+
+
+#define CHIP_TYPE_XTX           (1)
+#define CHIP_TYPE_EON           (2)
+
+const uint8_t CHIP_ID_XTX[] = {0x00, 0x0B, 0x40, 0x15}; //XT25F16B
+const uint8_t CHIP_ID_EON[] = {0x00, 0x1C, 0x70, 0x15}; //EN25QH16
 
 #define AUTO_START_SPI_MODE 1
 #define D2_BYTE_COUNT 250
@@ -44,7 +50,8 @@ const uint8_t CHIP_ID[] = {0x00, 0x0B, 0x40, 0x15};
 
 // Global variables
 char cmdBuffer[MAX_CMD_LENGTH];
-int cmdIndex = 0;
+uint8_t cmdIndex = 0;
+uint8_t chip_type = 0;
 
 
 uint8_t parseArguments(char *cmd, char *argv[], int maxArgs) {
@@ -280,21 +287,21 @@ void processCommand() {
     }
   } else if (strcmp(argv[0], "read-flash-page") == 0) {
     if (argc != 2) {
-      Serial.println(F("Read a whole page (256 bytes)\nUsage: read-flash <addr>"));
+      Serial.println(F("Read a whole page (256 bytes)\r\nUsage: read-flash <addr>"));
     } else {
       uint32_t addr = parseAddres(argv[1]);
       read_flash_page(addr, 0);
     }
   } else if (strcmp(argv[0], "read-flash-page-raw") == 0) {
     if (argc != 2) {
-      Serial.println(F("Read a whole page (256 bytes)\nUsage: read-flash-page-raw <addr>"));
+      Serial.println(F("Read a whole page (256 bytes)\r\nUsage: read-flash-page-raw <addr>"));
     } else {
       uint32_t addr = parseAddres(argv[1]);
       read_flash_page(addr, 1);
     }
   } else if (strcmp(argv[0], "write-flash-page") == 0) {
     if (argc != 2) {
-      Serial.println(F("Write a whole page (256 bytes)\nUsage: write-flash <addr>"));
+      Serial.println(F("Write a whole page (256 bytes)\r\nUsage: write-flash <addr>"));
     } else {
       uint32_t addr = parseAddres(argv[1]);
       write_flash_page(addr, 0);
@@ -302,7 +309,7 @@ void processCommand() {
   }
    else if (strcmp(argv[0], "write-flash-page-raw") == 0) {
     if (argc != 2) {
-      Serial.println(F("Write a whole page (256 bytes)\nUsage: write-flash <addr>"));
+      Serial.println(F("Write a whole page (256 bytes)\r\nUsage: write-flash <addr>"));
     } else {
       uint32_t addr = parseAddres(argv[1]);
       write_flash_page(addr, 1);
@@ -482,7 +489,7 @@ void set_spi_mode() {
 }
 
 void read_chip_id() {
-  Serial.println(F("Checking SPI flash ID..."));
+  //Serial.println(F("Checking SPI flash ID..."));
   SPI.beginTransaction(SPISettings(16000000, MSBFIRST, SPI_MODE0));
   digitalWrite(SS_PIN, LOW);
   
@@ -508,6 +515,19 @@ void read_chip_id() {
   }*/
 
   print_hex_line(txBuffer, 4, "Chip ID");
+
+  if(memcmp(txBuffer, CHIP_ID_XTX, 4) == 0){
+    chip_type = CHIP_TYPE_XTX;
+    //print_hex_line(CHIP_ID_XTX, 4, "XTX");
+    Serial.println(F("Match for XTX chip. Expected on BK7252 QFN48 IC."));
+  }
+
+  if(memcmp(txBuffer, CHIP_ID_EON, 4) == 0){
+    chip_type = CHIP_TYPE_EON;
+    //print_hex_line(CHIP_ID_EON, 4, "EON");
+    Serial.println(F("Match for EON chip. Expected on BK7252 QFN68 IC."));
+  }
+
   free(txBuffer);
 }
 
@@ -583,6 +603,8 @@ void write_enable(){
 
   wait_busy();
 
+  
+
 }
 
 void write_disable(){
@@ -606,37 +628,57 @@ void read_status_reg() {
   delayMicroseconds(100);
 
   // Read low byte
-  uint8_t txBuffer[1];
+  uint8_t txBuffer[2];
   txBuffer[0] = SPI_STATU_WR_LOW_CMD;
+  txBuffer[1] = 0x00; 
   //txBuffer[1] = 0x00; 
-  SPI.transfer(txBuffer, 1);
-  //Serial.print(F("Low MSB: 0x"));
-  print_hex_line(txBuffer, 1);
-
-  // Read high byte
-  txBuffer[0] = SPI_STATU_WR_HIG_CMD;
-  //txBuffer[1] = 0x00; // dummy byte
+  
   SPI.transfer(txBuffer, 2);
-  //Serial.print(F("High MSB: 0x"));
-  print_hex_line(txBuffer, 1);
+  //Serial.print(F("Low MSB: 0x"));
+  print_hex_line(txBuffer, 2);
+
+  if(chip_type == CHIP_TYPE_XTX){
+    // Read high byte
+    txBuffer[0] = SPI_STATU_WR_HIG_CMD;
+    txBuffer[1] = 0x00; // dummy byte
+    SPI.transfer(txBuffer, 2);
+    //Serial.print(F("High MSB: 0x"));
+    print_hex_line(txBuffer, 1);
+  }
 
   digitalWrite(SS_PIN, HIGH);
   SPI.endTransaction();
 }
 
 void write_status_reg() {
+
+  write_enable();
+
   //Serial.println(F("Writing status register -> 0x0 0x0"));
   SPI.beginTransaction(SPISettings(16000000, MSBFIRST, SPI_MODE0));
   digitalWrite(SS_PIN, LOW);
   delayMicroseconds(100);
 
-  // Read low byte
-  uint8_t txBuffer[3];
-  txBuffer[0] = SPI_STATU_WR_WRITE_CMD;
-  txBuffer[1] = SPI_STATU_WR_WRITE_CMD;
-  txBuffer[2] = SPI_STATU_WR_WRITE_CMD;
+  if(chip_type == CHIP_TYPE_XTX){
 
-  SPI.transfer(txBuffer, 3);
+    uint8_t txBuffer[3];
+    txBuffer[0] = SPI_STATU_WR_WRITE_CMD;
+    txBuffer[1] = SPI_STATU_WR_WRITE_CMD;
+    txBuffer[2] = SPI_STATU_WR_WRITE_CMD;
+
+    SPI.transfer(txBuffer, 3);
+
+  }
+  
+  if(chip_type == CHIP_TYPE_EON){
+
+    uint8_t txBuffer[2];
+    txBuffer[0] = SPI_STATU_WR_WRITE_CMD;
+    txBuffer[1] = 0x0;
+
+    SPI.transfer(txBuffer, 2);
+
+  }
 
   digitalWrite(SS_PIN, HIGH);
   SPI.endTransaction();
@@ -702,7 +744,7 @@ void erase_flash_page(uint32_t addr){
 
   delayMicroseconds(50);
 
-  txBuffer[0] =  SPI_ERASE_PAGE_CMD;
+  txBuffer[0] =  SPI_ERASE_SECTOR_CMD;
   txBuffer[1] =  (addr & 0xFF0000) >> 16;
   txBuffer[2] =  (addr & 0xFF00) >> 8;
   txBuffer[3] =  addr & 0xFF;
