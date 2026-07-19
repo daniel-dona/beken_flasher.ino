@@ -763,9 +763,10 @@ void write_flash_page(uint32_t addr, uint8_t mode) {
   //Serial.print(F("Writing SPI flash page at "));
   //Serial.println(addr, HEX);
 
-  // Unlock
+  // Unlock (status reg already 0x00 on XTX/EON; skip WRSR to avoid setting a
+  // high-byte block-protect bit on XTX that would block the sector erase below)
   write_enable();
-  write_status_reg(); 
+  // write_status_reg();  // disabled: see note above
   
   uint32_t size = 4 + READ_BLOCK_SIZE;
   uint8_t *txBuffer = malloc(sizeof(uint8_t) * size);
