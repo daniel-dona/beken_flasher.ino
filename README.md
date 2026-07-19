@@ -15,9 +15,29 @@ Arduino     <------>     BK72XX
 ```
 Naming could change depending on PCB silkscreen
 
+## Pro Micro (ATmega32U4) variant
+
+`beken_flasher_promicro.ino` is the same sketch adapted for the Arduino Pro Micro /
+Micro (ATmega32U4). Hardware SPI on the 32U4 is on different pins than the Uno:
+
+```
+Pro Micro        BK72XX
+D15 (SCK )  -->  CLK/TCLK/TCK
+D14 (MISO)  -->  SO/MISO/TDO
+D16 (MOSI)  -->  SI/MOSI/TDI
+D10 (CS  )  -->  CS/TMS
+D9  (CEN )  -->  CEN
+GND         -->  GND
+```
+
+The 32U4 `Serial` is native USB CDC, so the baud rate passed to `Serial.begin()`
+(and to `flash_tool.py --baud`) is irrelevant — any value works, USB handles the
+throughput. `1000000` is fine and faster than the Uno's UART.
+
 ## Usage
 
-1. Flash the Arduino board with the .ino project, use Arduino IDE or Arduino CLI.
+1. Flash the Arduino board with the `.ino` project (`beken_flasher.ino` for Uno,
+   `beken_flasher_promicro.ino` for Pro Micro), use Arduino IDE or Arduino CLI.
 2. Install Python libs:
 ```
 python3 -m venv .venv
